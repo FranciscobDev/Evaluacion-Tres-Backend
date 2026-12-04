@@ -318,6 +318,12 @@
             data = text;
         }
         showLog(method, url, response.status, data);
+        // Si el token guardado venció o es inválido, se elimina para no seguir enviándolo
+        if (response.status === 401 && data && data.code === 'token_not_valid') {
+            accessToken = '';
+            localStorage.removeItem('checkdent_jwt_access');
+            updateJwtBadge();
+        }
         return { ok: response.ok, status: response.status, data };
     }
 
