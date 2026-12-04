@@ -455,6 +455,8 @@ def detalle_tratamiento_api(request, pk):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+@login_required
+@user_passes_test(lambda u: u.is_superuser or (hasattr(u, 'perfil') and u.perfil.rol == 'administrador'))
 def cliente_api_frontend(request):
     """
     Interfaz Front End (HTML + Bootstrap 5 + Fetch API) que consume
