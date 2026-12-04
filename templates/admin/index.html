@@ -1,0 +1,18 @@
+{% extends "admin/index.html" %}
+{% comment %}
+  Sobrescribe la portada del admin de Django: agrega un bloque de bienvenida
+  y luego muestra el contenido original (listado de modelos) con block.super.
+{% endcomment %}
+
+{% block content %}
+<div class="module" style="padding: 16px 20px; margin-bottom: 20px; border-left: 5px solid var(--primary);">
+    <h2 style="margin: 0 0 6px; padding: 0; background: none; color: var(--body-fg); font-size: 1.25rem;">
+        Bienvenido al Panel de Administración de Clínica CheckDent
+    </h2>
+    <p style="margin: 0;">
+        Hola, <strong>{% firstof user.get_full_name user.get_username %}</strong>.
+        Desde aquí puedes gestionar tratamientos, pacientes, citas, usuarios y grupos de permisos.
+    </p>
+</div>
+{{ block.super }}
+{% endblock %}
