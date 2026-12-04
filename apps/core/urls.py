@@ -22,4 +22,9 @@ urlpatterns = [
     path('presupuesto/confirmar/', views.confirmar_solicitud_presupuesto, name='confirmar_solicitud_presupuesto'),
 
     path('contacto/', views.contacto, name='contacto'),
+
+    # API RESTful de Tratamientos y Cliente Front End (Evaluación 4)
+    path('api/tratamientos/', views.lista_tratamientos_api, name='api_tratamientos'),
+    path('api/tratamientos/<int:pk>/', views.detalle_tratamiento_api, name='api_tratamiento_detalle'),
+    path('api-cliente/', views.cliente_api_frontend, name='api_cliente'),
 ]

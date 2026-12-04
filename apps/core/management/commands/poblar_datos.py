@@ -2,7 +2,8 @@ import os
 from datetime import date, time, timedelta
 from django.conf import settings
 from django.core.management.base import BaseCommand
-from django.contrib.auth.models import User
+from django.contrib.auth.models import User, Group, Permission
+from django.contrib.contenttypes.models import ContentType
 from apps.core.models import EspecialidadOdontologica, TratamientoOdontologico
 from apps.disponibilidad.models import BloqueDisponibilidad
 from apps.citas.models import Paciente, Cita
@@ -176,9 +177,38 @@ class Command(BaseCommand):
         recep_carla.perfil.rut = "18.321.654-2"
         recep_carla.perfil.save()
 
+        # Grupo con permisos limitados (solo lectura de Tratamientos y Pacientes) y usuario sin privilegios (Ev. 4)
+        grupo_limitado, _ = Group.objects.get_or_create(name="Consulta API Limitada")
+        ct_trat = ContentType.objects.get_for_model(TratamientoOdontologico)
+        ct_pac = ContentType.objects.get_for_model(Paciente)
+        permisos_limitados = Permission.objects.filter(
+            content_type__in=[ct_trat, ct_pac],
+            codename__in=['view_tratamientoodontologico', 'view_paciente']
+        )
+        grupo_limitado.permissions.set(permisos_limitados)
+
+        operador_api, created = User.objects.get_or_create(username="operador.api", defaults={
+            'first_name': "Operador",
+            'last_name': "Limitado",
+            'email': "operador.api@checkdent.cl",
+            'is_staff': False,
+            'is_superuser': False,
+        })
+        if created:
+            operador_api.set_password("operador123")
+            operador_api.save()
+        operador_api.is_staff = False
+        operador_api.is_superuser = False
+        operador_api.save()
+        operador_api.groups.add(grupo_limitado)
+        operador_api.perfil.rol = "recepcionista"
+        operador_api.perfil.rut = "19.123.456-7"
+        operador_api.perfil.telefono = "+56 9 6677 8899"
+        operador_api.perfil.save()
+
         # Eliminar cuenta paciente.demo si existía previamente (los pacientes no tienen login)
         User.objects.filter(username="paciente.demo").delete()
-        self.stdout.write(self.style.SUCCESS("✓ Cuentas de personal clínico (admin, dentistas y recepción) listas."))
+        self.stdout.write(self.style.SUCCESS("✓ Cuentas de personal clínico y grupo 'Consulta API Limitada' (operador.api) listos."))
 
         # 4. Pacientes de Recepción (RUTs válidos Módulo 11)
         pacientes_data = [

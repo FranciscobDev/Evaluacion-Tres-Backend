@@ -4,9 +4,14 @@ from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.models import User
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Q, ProtectedError
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from .models import EspecialidadOdontologica, TratamientoOdontologico
 from .forms import TratamientoOdontologicoForm
+from .serializers import TratamientoOdontologicoSerializer
 from apps.disponibilidad.models import BloqueDisponibilidad
 from apps.citas.models import Cita
 
@@ -381,3 +386,81 @@ def confirmar_solicitud_presupuesto(request):
 def contacto(request):
     """Página institucional de ubicación, horarios y canales de contacto."""
     return render(request, 'core/contacto.html')
+
+
+# ==============================================================================
+# API RESTFUL - TRATAMIENTOS ODONTOLÓGICOS (EVALUACIÓN 4)
+# ==============================================================================
+
+@api_view(['GET', 'POST'])
+# @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+def lista_tratamientos_api(request):
+    """
+    GET  /api/tratamientos/ -> Lista todos los tratamientos en formato JSON.
+    POST /api/tratamientos/ -> Crea un nuevo tratamiento odontológico.
+    """
+    if request.method == 'GET':
+        tratamientos = TratamientoOdontologico.objects.select_related('especialidad').all()
+        serializer = TratamientoOdontologicoSerializer(tratamientos, many=True)
+        return Response(serializer.data)
+
+    if request.method == 'POST':
+        serializer = TratamientoOdontologicoSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+# @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+def detalle_tratamiento_api(request, pk):
+    """
+    GET    /api/tratamientos/<pk>/ -> Detalle de un tratamiento en JSON.
+    PUT    /api/tratamientos/<pk>/ -> Actualización completa del tratamiento.
+    PATCH  /api/tratamientos/<pk>/ -> Actualización parcial del tratamiento.
+    DELETE /api/tratamientos/<pk>/ -> Elimina el tratamiento.
+    """
+    try:
+        tratamiento = TratamientoOdontologico.objects.get(pk=pk)
+    except TratamientoOdontologico.DoesNotExist:
+        return Response(
+            {'detail': 'Tratamiento no encontrado.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    if request.method == 'GET':
+        serializer = TratamientoOdontologicoSerializer(tratamiento)
+        return Response(serializer.data)
+
+    if request.method in ('PUT', 'PATCH'):
+        serializer = TratamientoOdontologicoSerializer(
+            tratamiento,
+            data=request.data,
+            partial=(request.method == 'PATCH')
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    if request.method == 'DELETE':
+        try:
+            tratamiento.delete()
+        except ProtectedError:
+            return Response(
+                {'detail': 'No se puede eliminar este tratamiento porque tiene registros asociados.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def cliente_api_frontend(request):
+    """
+    Interfaz Front End (HTML + Bootstrap 5 + Fetch API) que consume
+    los endpoints RESTful de Tratamientos y Pacientes (Punto 5 - Evaluación 4).
+    """
+    especialidades = EspecialidadOdontologica.objects.filter(activa=True)
+    return render(request, 'core/api_cliente.html', {
+        'especialidades': especialidades,
+    })

@@ -36,6 +36,10 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
+    # API REST y Autenticación JWT (Evaluación 4)
+    'rest_framework',
+    'rest_framework_simplejwt',
+
     # Módulos del Proyecto CheckDent
     'apps.core',
     'apps.usuarios',
@@ -100,8 +104,8 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-# 6. Internacionalización y Zona Horaria (Chile)
-LANGUAGE_CODE = 'es-cl'
+# 6. Internacionalización y Zona Horaria
+LANGUAGE_CODE = 'es-ES'
 TIME_ZONE = 'America/Santiago'
 USE_I18N = True
 USE_TZ = True
@@ -129,4 +133,12 @@ MESSAGE_TAGS = {
 }
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# 10. Configuración de Django REST Framework y JWT (Evaluación 4)
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework.authentication.SessionAuthentication',
+    ),
+}
 
