@@ -179,18 +179,47 @@ Cada vista API (`apps/core/views.py` y `apps/citas/views.py`) tiene dos líneas 
 
 ## Front End (`/api-cliente/`)
 
-1. Abrir `http://127.0.0.1:8000/api-cliente/` (también en el menú: **Cliente API**).
-2. En **Autenticación JWT**, ingresar usuario y contraseña: el token se guarda en el navegador y se envía automáticamente como `Authorization: Bearer ...`.
-3. Usar las pestañas **Tratamientos** y **Pacientes** para listar, crear (POST), editar (PUT) y eliminar (DELETE).
-4. El panel de respuesta muestra el método, la URL, el código HTTP y el JSON devuelto.
-5. El botón para borrar el token permite volver a probar como usuario anónimo.
+La página tiene **dos candados distintos**:
+
+| Candado | Qué protege | Cómo se pasa | Si falla |
+|---|---|---|---|
+| Sesión de Django (`@login_required` + `@user_passes_test`) | Abrir la página `/api-cliente/` (solo administradores) | Iniciar sesión en el sitio (`/usuarios/login/`) | Redirige al login |
+| JWT + permisos de grupo | Lo que se puede hacer en la API | "Obtener Token" dentro de la página | `401` / `403` |
+
+`apiFetch` usa `credentials: 'omit'`: **no envía la cookie de sesión**, así la API solo reconoce al usuario del JWT. Por eso se puede estar conectado al sitio como admin y probar la API como `operador.api`.
+
+**Funciones:**
+
+1. Abrir `http://127.0.0.1:8000/api-cliente/` (menú **Cliente API**) con sesión de administrador.
+2. **Autenticación JWT:** usuario y contraseña → "Obtener Token". Se guardan el `access` y el `refresh` en el navegador (`localStorage`) y el `access` se envía como `Authorization: Bearer ...`.
+3. **Credenciales rápidas** (solo con `DEBUG = True`): clic en `admin / admin123` u `operador.api / operador123` para rellenar el formulario.
+4. **Renovar Token:** hace `POST /api/token/refresh/` con el `refresh` y actualiza el `access`. Además, si una petición responde `401 token_not_valid` y hay `refresh`, el token se renueva **automáticamente una vez** y la petición se reintenta.
+5. **Copiar Bearer Token:** copia `Bearer <access>` al portapapeles para pegarlo en Postman (deshabilitado si no hay token).
+6. **Cerrar sesión JWT:** borra el `access` y el `refresh` del navegador.
+7. Pestañas **Tratamientos** y **Pacientes**: listar (GET), **Ver** un registro (GET `/<id>/`), crear (POST), editar (PUT) y eliminar (DELETE).
+8. **Alertas** arriba de la página según el código HTTP (se cierran solas a los 5 segundos):
+
+| Código | Alerta |
+|---|---|
+| 200 / 201 / 204 | Verde: acción realizada |
+| 400 | "Datos inválidos" + error de cada campo (ej. `arancel: ...`) |
+| 401 | "Requiere iniciar sesión con JWT" |
+| 403 | "Tu grupo no tiene permiso para esta acción" |
+| 404 | "No encontrado" |
+| 409 | Mensaje del backend (ej. paciente con citas registradas) |
+
+9. La **consola** de abajo muestra el método, la URL, el código HTTP y el JSON de la última respuesta.
 
 ## Guion de demo para clases
 
-1. **GET sin token funciona:** abrir `http://127.0.0.1:8000/api/tratamientos/` → `200` con la lista en JSON.
-2. **Descomentar la Opción 1** (`@permission_classes([IsAuthenticated])`) en las vistas y guardar → recargar → `401` "Las credenciales de autenticación no se proveyeron."
-3. **Pedir el token** con `admin / admin123` en `/api/token/` (Postman o `/api-cliente/`) y repetir el GET con `Authorization: Bearer <access>` → `200`.
-4. **Cambiar a la Opción 2** (comentar la 1, descomentar la 2) → obtener token con `operador.api / operador123` → GET `200`, pero **DELETE `/api/tratamientos/1/` → `403`** "Tu grupo no tiene permiso para realizar esta acción." Con `admin` el DELETE sí funciona (`204`).
+1. **Entrar al sitio como admin** (`/usuarios/login/`, `admin / admin123`) y abrir **`/api-cliente/`**.
+2. **GET sin token:** pulsar "Cerrar sesión JWT" y luego "Refrescar GET" → alerta verde, `200` (los permisos están comentados).
+3. **Descomentar la Opción 1** (`@permission_classes([IsAuthenticated])`) en las 4 vistas API y guardar → "Refrescar GET" → alerta roja **`401` "Requiere iniciar sesión con JWT"**.
+4. **Login JWT** con `admin / admin123` (credenciales rápidas) → la tabla carga → **`200`**. Opcional: "Copiar Bearer Token" y usarlo en Postman.
+5. **Cambiar a la Opción 2** (volver a comentar la 1 y descomentar la 2) → login JWT con **`operador.api / operador123`** → la lista carga (`200`), pero **DELETE** de un tratamiento → alerta **`403` "Tu grupo no tiene permiso para esta acción"**. Con `admin` el DELETE sí funciona (`204`).
+6. Al terminar, **volver a comentar** las líneas de `@permission_classes`.
+
+> Ojo: si se abre `/api/tratamientos/` directamente en el navegador estando conectado al sitio, DRF usa la **sesión** (SessionAuthentication) y no pide token. Para mostrar el `401` usar `/api-cliente/` o Postman, que dependen solo del JWT.
 
 ## Tests
 
