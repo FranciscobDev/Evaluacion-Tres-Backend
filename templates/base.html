@@ -21,22 +21,23 @@
 <body class="d-flex flex-column min-vh-100">
 
     <!-- Barra de Navegación -->
-    <nav class="navbar navbar-expand-lg navbar-dark navbar-checkdent sticky-top shadow-sm py-2">
+    <nav class="navbar navbar-expand-xl navbar-dark navbar-checkdent sticky-top shadow-sm py-2">
         <div class="container">
-            <a class="navbar-brand navbar-brand-checkdent text-info fs-5 d-flex align-items-center me-3"
+            <a class="navbar-brand navbar-brand-checkdent text-info fs-5 d-flex align-items-center me-3 flex-shrink-0"
                 href="{% url 'core:inicio' %}">
                 <img src="{% static 'img/logo.svg' %}" alt="Logo CheckDent" width="30" height="30"
                     class="me-2 rounded-2">
                 <span>CheckDent</span>
             </a>
             <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse"
-                data-bs-target="#menuPrincipal">
+                data-bs-target="#menuPrincipal" aria-controls="menuPrincipal" aria-expanded="false"
+                aria-label="Mostrar menú de navegación">
                 <span class="navbar-toggler-icon"></span>
             </button>
 
             <div class="collapse navbar-collapse" id="menuPrincipal">
                 <!-- Enlaces Principales de Navegación -->
-                <ul class="navbar-nav me-auto mb-2 mb-lg-0 gap-1">
+                <ul class="navbar-nav me-auto mb-2 mb-xl-0 gap-1">
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'core:inicio' %}">
                             <i class="bi bi-house"></i>Inicio
@@ -44,12 +45,12 @@
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'core:servicios' %}">
-                            <i class="bi bi-grid-1x2"></i>Catálogo de Tratamientos
+                            <i class="bi bi-grid-1x2"></i>Tratamientos
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'core:contacto' %}">
-                            <i class="bi bi-geo-alt"></i>Contacto y Ubicación
+                            <i class="bi bi-geo-alt"></i>Contacto
                         </a>
                     </li>
                     {% if user.is_authenticated %}
@@ -64,7 +65,7 @@
                 </ul>
 
                 <!-- Zona de Personal Clínico y Acciones -->
-                <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="d-flex align-items-center gap-2 flex-wrap flex-xl-nowrap mt-2 mt-xl-0 pt-2 pt-xl-0 navbar-actions-zone">
                     {% if user.is_authenticated %}
                     {% if user.perfil.es_dentista %}
                     <a href="{% url 'disponibilidad:mi_agenda' %}"
@@ -88,7 +89,7 @@
                     </a>
                     {% endif %}
 
-                    <div class="vr bg-secondary opacity-50 mx-1 d-none d-lg-block" style="height: 22px;"></div>
+                    <div class="vr bg-secondary opacity-50 mx-1 d-none d-xl-block" style="height: 22px;"></div>
 
                     <div class="dropdown">
                         <button class="btn navbar-user-btn dropdown-toggle d-flex align-items-center gap-2"
