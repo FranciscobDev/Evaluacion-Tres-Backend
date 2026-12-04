@@ -22,6 +22,9 @@
     </div>
 </div>
 
+<!-- Alertas según el código HTTP de cada respuesta (se cierran solas a los 5 segundos) -->
+<div id="api-alertas" class="position-sticky" style="top: 72px; z-index: 1019;" aria-live="polite"></div>
+
 <!-- Panel de Token JWT -->
 <div class="card border-0 shadow-sm rounded-4 mb-4">
     <div class="card-body p-3 p-md-4">
@@ -34,23 +37,42 @@
             </span>
         </div>
         <form id="jwt-login-form" class="row g-2 align-items-end">
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <label for="jwt-username" class="form-label small fw-semibold mb-1">Usuario</label>
                 <input type="text" id="jwt-username" class="form-control form-control-sm" placeholder="Ej: admin o operador.api" required>
             </div>
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <label for="jwt-password" class="form-label small fw-semibold mb-1">Contraseña</label>
                 <input type="password" id="jwt-password" class="form-control form-control-sm" placeholder="Contraseña" required>
             </div>
-            <div class="col-md-4 d-flex gap-2">
+            <div class="col-md-6 d-flex flex-wrap gap-2">
                 <button type="submit" class="btn btn-dark btn-sm flex-grow-1">
                     <i class="bi bi-shield-check me-1"></i>Obtener Token
                 </button>
+                <button type="button" id="jwt-refresh-btn" class="btn btn-outline-primary btn-sm" title="POST /api/token/refresh/" disabled>
+                    <i class="bi bi-arrow-repeat me-1"></i>Renovar Token
+                </button>
+                <button type="button" id="jwt-copy-btn" class="btn btn-outline-secondary btn-sm" title="Copia 'Bearer <access>' para Postman" disabled>
+                    <i class="bi bi-clipboard me-1"></i><span>Copiar Bearer Token</span>
+                </button>
                 <button type="button" id="jwt-clear-btn" class="btn btn-outline-danger btn-sm">
-                    <i class="bi bi-x-circle me-1"></i>Limpiar
+                    <i class="bi bi-box-arrow-right me-1"></i>Cerrar sesión JWT
                 </button>
             </div>
         </form>
+
+        {% if debug %}
+        <!-- Credenciales rápidas: solo se muestran en desarrollo (DEBUG = True) -->
+        <div class="border border-warning-subtle bg-warning-subtle rounded-3 px-3 py-2 mt-3 small d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-semibold text-dark"><i class="bi bi-lightning-charge-fill text-warning me-1"></i>Credenciales rápidas (solo DEBUG):</span>
+            <button type="button" class="btn btn-light btn-sm py-0 border credencial-rapida" data-usuario="admin" data-clave="admin123">
+                <code>admin / admin123</code> <span class="text-muted">· superusuario</span>
+            </button>
+            <button type="button" class="btn btn-light btn-sm py-0 border credencial-rapida" data-usuario="operador.api" data-clave="operador123">
+                <code>operador.api / operador123</code> <span class="text-muted">· solo lectura</span>
+            </button>
+        </div>
+        {% endif %}
     </div>
 </div>
 
@@ -265,12 +287,108 @@
 <script>
 (() => {
     let accessToken = localStorage.getItem('checkdent_jwt_access') || '';
+    let refreshToken = localStorage.getItem('checkdent_jwt_refresh') || '';
+    let renovacionEnCurso = null;
     let tratamientosCache = [];
     let pacientesCache = [];
 
     const jwtBadge = document.getElementById('jwt-status-badge');
     const logStatus = document.getElementById('api-log-status');
     const logBody = document.getElementById('api-log-body');
+    const alertas = document.getElementById('api-alertas');
+    const btnRenovar = document.getElementById('jwt-refresh-btn');
+    const btnCopiar = document.getElementById('jwt-copy-btn');
+
+    // ================= ALERTAS SEGÚN STATUS HTTP =================
+    const MENSAJES_POR_STATUS = {
+        400: 'Datos inválidos',
+        401: 'Requiere iniciar sesión con JWT',
+        403: 'Tu grupo no tiene permiso para esta acción',
+        404: 'No encontrado',
+    };
+
+    function mostrarAlerta(tipo, titulo, detalles = []) {
+        const alerta = document.createElement('div');
+        alerta.className = `alert alert-${tipo} alert-dismissible fade show shadow-sm py-2 mb-2`;
+        alerta.setAttribute('role', 'alert');
+
+        const strong = document.createElement('strong');
+        strong.textContent = titulo;
+        alerta.appendChild(strong);
+
+        if (detalles.length) {
+            const ul = document.createElement('ul');
+            ul.className = 'mb-0 mt-1 small';
+            detalles.forEach((texto) => {
+                const li = document.createElement('li');
+                li.textContent = texto;
+                ul.appendChild(li);
+            });
+            alerta.appendChild(ul);
+        }
+
+        const cerrar = document.createElement('button');
+        cerrar.type = 'button';
+        cerrar.className = 'btn-close';
+        cerrar.setAttribute('data-bs-dismiss', 'alert');
+        cerrar.setAttribute('aria-label', 'Cerrar');
+        alerta.appendChild(cerrar);
+
+        alertas.prepend(alerta);
+
+        // Se cierra sola a los 5 segundos
+        setTimeout(() => {
+            if (!alerta.isConnected) return;
+            if (window.bootstrap) {
+                bootstrap.Alert.getOrCreateInstance(alerta).close();
+            } else {
+                alerta.remove();
+            }
+        }, 5000);
+    }
+
+    // Convierte {"arancel": ["mensaje"], ...} en ["arancel: mensaje", ...]
+    function erroresPorCampo(data) {
+        if (!data || typeof data !== 'object') return [];
+        return Object.entries(data).map(([campo, errores]) => {
+            const texto = Array.isArray(errores) ? errores.join(' ') : String(errores);
+            return campo === 'non_field_errors' || campo === 'detail' ? texto : `${campo}: ${texto}`;
+        });
+    }
+
+    function alertaSegunStatus(statusCode, data, mensajeExito) {
+        if (statusCode >= 200 && statusCode < 300) {
+            if (mensajeExito) mostrarAlerta('success', `${mensajeExito} (HTTP ${statusCode})`);
+        } else if (statusCode === 400) {
+            mostrarAlerta('warning', `${MENSAJES_POR_STATUS[400]} (HTTP 400)`, erroresPorCampo(data));
+        } else if (statusCode === 409) {
+            mostrarAlerta('warning', `${(data && data.detail) || 'Conflicto'} (HTTP 409)`);
+        } else if (MENSAJES_POR_STATUS[statusCode]) {
+            mostrarAlerta('danger', `${MENSAJES_POR_STATUS[statusCode]} (HTTP ${statusCode})`);
+        } else if (statusCode === 0) {
+            mostrarAlerta('danger', 'No se pudo conectar con el servidor');
+        } else {
+            mostrarAlerta('danger', `Error inesperado (HTTP ${statusCode})`);
+        }
+    }
+
+    function guardarTokens(access, refresh) {
+        accessToken = access || '';
+        localStorage.setItem('checkdent_jwt_access', accessToken);
+        if (refresh) {
+            refreshToken = refresh;
+            localStorage.setItem('checkdent_jwt_refresh', refreshToken);
+        }
+        updateJwtBadge();
+    }
+
+    function borrarTokens() {
+        accessToken = '';
+        refreshToken = '';
+        localStorage.removeItem('checkdent_jwt_access');
+        localStorage.removeItem('checkdent_jwt_refresh');
+        updateJwtBadge();
+    }
 
     function getCookie(name) {
         const value = `; ${document.cookie}`;
@@ -287,6 +405,9 @@
             jwtBadge.className = 'badge bg-secondary rounded-pill px-3 py-2';
             jwtBadge.textContent = 'Sin token Bearer activo';
         }
+        // Botones que dependen de tener tokens
+        btnCopiar.disabled = !accessToken;
+        btnRenovar.disabled = !refreshToken;
     }
 
     function showLog(method, url, statusCode, payload) {
@@ -299,7 +420,10 @@
             : JSON.stringify(payload, null, 2);
     }
 
-    async function apiFetch(url, options = {}) {
+    // Petición base: envía JSON y, si hay token, "Authorization: Bearer <access>".
+    // credentials: 'omit' -> no envía la cookie de sesión; la API solo reconoce el JWT.
+    // opciones.mensajeExito -> texto de la alerta verde (si no se indica, solo se alertan errores).
+    async function apiFetch(url, options = {}, opciones = {}) {
         const headers = {
             'Content-Type': 'application/json',
             'X-CSRFToken': getCookie('csrftoken'),
@@ -309,7 +433,14 @@
             headers['Authorization'] = `Bearer ${accessToken}`;
         }
         const method = options.method || 'GET';
-        const response = await fetch(url, { ...options, headers, credentials: 'omit' });
+        let response;
+        try {
+            response = await fetch(url, { ...options, headers, credentials: 'omit' });
+        } catch (error) {
+            showLog(method, url, 0, { detail: 'Error de red: no se pudo conectar con el servidor.' });
+            alertaSegunStatus(0);
+            return { ok: false, status: 0, data: null };
+        }
         let data = null;
         const text = await response.text();
         try {
@@ -317,17 +448,32 @@
         } catch {
             data = text;
         }
-        showLog(method, url, response.status, data);
-        // Si el token guardado venció o es inválido, se elimina para no seguir enviándolo
+
+        // Token vencido o inválido: si hay refresh, se renueva UNA vez y se reintenta la misma petición
         if (response.status === 401 && data && data.code === 'token_not_valid') {
-            accessToken = '';
-            localStorage.removeItem('checkdent_jwt_access');
-            updateJwtBadge();
+            if (refreshToken && !opciones.esReintento) {
+                // Si dos peticiones fallan a la vez, comparten la misma renovación
+                renovacionEnCurso = renovacionEnCurso || renovarToken({ automatico: true });
+                const renovado = await renovacionEnCurso;
+                renovacionEnCurso = null;
+                if (renovado) {
+                    return apiFetch(url, options, { ...opciones, esReintento: true });
+                }
+            }
+            borrarTokens();
+        }
+
+        showLog(method, url, response.status, data);
+        if (response.status === 401 && url === '/api/token/') {
+            // En el login, 401 significa usuario o contraseña incorrectos
+            mostrarAlerta('danger', 'Usuario o contraseña incorrectos (HTTP 401)');
+        } else {
+            alertaSegunStatus(response.status, data, opciones.mensajeExito);
         }
         return { ok: response.ok, status: response.status, data };
     }
 
-    // ================= JWT LOGIN =================
+    // ================= JWT: LOGIN, RENOVAR, COPIAR Y CERRAR SESIÓN =================
     document.getElementById('jwt-login-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const username = document.getElementById('jwt-username').value.trim();
@@ -335,22 +481,90 @@
         const res = await apiFetch('/api/token/', {
             method: 'POST',
             body: JSON.stringify({ username, password }),
-        });
+        }, { mensajeExito: `Token JWT obtenido para ${username}` });
         if (res.ok && res.data && res.data.access) {
-            accessToken = res.data.access;
-            localStorage.setItem('checkdent_jwt_access', accessToken);
-            updateJwtBadge();
+            guardarTokens(res.data.access, res.data.refresh);
             cargarTratamientos();
             cargarPacientes();
         }
     });
 
-    document.getElementById('jwt-clear-btn').addEventListener('click', () => {
-        accessToken = '';
-        localStorage.removeItem('checkdent_jwt_access');
-        updateJwtBadge();
-        showLog('LOCAL', 'JWT', 200, { detail: 'Token Bearer eliminado del navegador.' });
+    // POST /api/token/refresh/ con el refresh guardado -> entrega un access nuevo
+    async function renovarToken({ automatico = false } = {}) {
+        if (!refreshToken) return false;
+        const url = '/api/token/refresh/';
+        let response;
+        let data = null;
+        try {
+            response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ refresh: refreshToken }),
+                credentials: 'omit',
+            });
+            data = await response.json();
+        } catch (error) {
+            alertaSegunStatus(0);
+            return false;
+        }
+        showLog('POST', url, response.status, data);
+        if (response.ok && data.access) {
+            guardarTokens(data.access, data.refresh);
+            mostrarAlerta(automatico ? 'info' : 'success',
+                automatico ? 'El token había vencido: se renovó automáticamente y se reintentó la petición'
+                           : `Token renovado (HTTP ${response.status})`);
+            return true;
+        }
+        // El refresh también venció o es inválido: hay que volver a iniciar sesión
+        borrarTokens();
+        mostrarAlerta('danger', 'Sesión JWT vencida: vuelve a obtener el token (HTTP 401)');
+        return false;
+    }
+
+    btnRenovar.addEventListener('click', () => renovarToken());
+
+    btnCopiar.addEventListener('click', async () => {
+        if (!accessToken) return;
+        const texto = `Bearer ${accessToken}`;
+        try {
+            await navigator.clipboard.writeText(texto);
+        } catch {
+            // Alternativa para navegadores sin acceso a navigator.clipboard
+            const aux = document.createElement('textarea');
+            aux.value = texto;
+            document.body.appendChild(aux);
+            aux.select();
+            document.execCommand('copy');
+            aux.remove();
+        }
+        const etiqueta = btnCopiar.querySelector('span');
+        etiqueta.textContent = 'Copiado';
+        btnCopiar.classList.replace('btn-outline-secondary', 'btn-success');
+        setTimeout(() => {
+            etiqueta.textContent = 'Copiar Bearer Token';
+            btnCopiar.classList.replace('btn-success', 'btn-outline-secondary');
+        }, 2000);
     });
+
+    document.getElementById('jwt-clear-btn').addEventListener('click', () => {
+        borrarTokens();
+        showLog('LOCAL', 'JWT', 200, { detail: 'Tokens access y refresh eliminados del navegador.' });
+        mostrarAlerta('secondary', 'Sesión JWT cerrada: se borraron el access y el refresh');
+    });
+
+    // Credenciales rápidas (solo existen en la página si DEBUG = True)
+    document.querySelectorAll('.credencial-rapida').forEach((boton) => {
+        boton.addEventListener('click', () => {
+            document.getElementById('jwt-username').value = boton.dataset.usuario;
+            document.getElementById('jwt-password').value = boton.dataset.clave;
+        });
+    });
+
+    // Muestra el detalle (GET individual) en la consola JSON y la deja a la vista
+    async function verDetalle(url, mensajeExito) {
+        await apiFetch(url, {}, { mensajeExito });
+        logBody.closest('.card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
 
     // ================= TRATAMIENTOS =================
     function renderTratamientos(lista) {
@@ -383,6 +597,13 @@
             const tdAcc = document.createElement('td');
             tdAcc.className = 'text-end text-nowrap';
 
+            const btnVer = document.createElement('button');
+            btnVer.type = 'button';
+            btnVer.className = 'btn btn-outline-info btn-sm py-0 px-2 me-1';
+            btnVer.textContent = 'Ver';
+            btnVer.title = `GET /api/tratamientos/${t.id}/`;
+            btnVer.addEventListener('click', () => verDetalle(`/api/tratamientos/${t.id}/`, `Detalle del tratamiento #${t.id}`));
+
             const btnEdit = document.createElement('button');
             btnEdit.type = 'button';
             btnEdit.className = 'btn btn-outline-warning btn-sm py-0 px-2 me-1';
@@ -395,14 +616,14 @@
             btnDel.textContent = 'DELETE';
             btnDel.addEventListener('click', () => eliminarTratamiento(t.id, t.nombre));
 
-            tdAcc.append(btnEdit, btnDel);
+            tdAcc.append(btnVer, btnEdit, btnDel);
             tr.append(tdId, tdCod, tdNom, tdAran, tdAcc);
             tbody.appendChild(tr);
         });
     }
 
-    async function cargarTratamientos() {
-        const res = await apiFetch('/api/tratamientos/');
+    async function cargarTratamientos(mensajeExito) {
+        const res = await apiFetch('/api/tratamientos/', {}, { mensajeExito });
         tratamientosCache = res.ok && Array.isArray(res.data) ? res.data : [];
         renderTratamientos(tratamientosCache);
     }
@@ -432,7 +653,8 @@
 
     async function eliminarTratamiento(id, nombre) {
         if (!confirm(`¿Eliminar el tratamiento "${nombre}" vía DELETE?`)) return;
-        const res = await apiFetch(`/api/tratamientos/${id}/`, { method: 'DELETE' });
+        const res = await apiFetch(`/api/tratamientos/${id}/`, { method: 'DELETE' },
+            { mensajeExito: `Tratamiento "${nombre}" eliminado` });
         if (res.ok) cargarTratamientos();
     }
 
@@ -452,7 +674,8 @@
         };
         const url = id ? `/api/tratamientos/${id}/` : '/api/tratamientos/';
         const method = id ? 'PUT' : 'POST';
-        const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+        const res = await apiFetch(url, { method, body: JSON.stringify(payload) },
+            { mensajeExito: id ? `Tratamiento #${id} actualizado` : 'Tratamiento creado' });
         if (res.ok) {
             resetTratamientoForm();
             cargarTratamientos();
@@ -460,7 +683,7 @@
     });
 
     document.getElementById('trat-reset-btn').addEventListener('click', resetTratamientoForm);
-    document.getElementById('btn-cargar-tratamientos').addEventListener('click', cargarTratamientos);
+    document.getElementById('btn-cargar-tratamientos').addEventListener('click', () => cargarTratamientos('Listado de tratamientos actualizado'));
 
     // ================= PACIENTES =================
     function renderPacientes(lista) {
@@ -493,6 +716,13 @@
             const tdAcc = document.createElement('td');
             tdAcc.className = 'text-end text-nowrap';
 
+            const btnVer = document.createElement('button');
+            btnVer.type = 'button';
+            btnVer.className = 'btn btn-outline-info btn-sm py-0 px-2 me-1';
+            btnVer.textContent = 'Ver';
+            btnVer.title = `GET /api/pacientes/${p.id}/`;
+            btnVer.addEventListener('click', () => verDetalle(`/api/pacientes/${p.id}/`, `Detalle del paciente #${p.id}`));
+
             const btnEdit = document.createElement('button');
             btnEdit.type = 'button';
             btnEdit.className = 'btn btn-outline-warning btn-sm py-0 px-2 me-1';
@@ -505,14 +735,14 @@
             btnDel.textContent = 'DELETE';
             btnDel.addEventListener('click', () => eliminarPaciente(p.id, `${p.nombres} ${p.apellidos}`));
 
-            tdAcc.append(btnEdit, btnDel);
+            tdAcc.append(btnVer, btnEdit, btnDel);
             tr.append(tdId, tdRut, tdNom, tdPrev, tdAcc);
             tbody.appendChild(tr);
         });
     }
 
-    async function cargarPacientes() {
-        const res = await apiFetch('/api/pacientes/');
+    async function cargarPacientes(mensajeExito) {
+        const res = await apiFetch('/api/pacientes/', {}, { mensajeExito });
         pacientesCache = res.ok && Array.isArray(res.data) ? res.data : [];
         renderPacientes(pacientesCache);
     }
@@ -540,7 +770,8 @@
 
     async function eliminarPaciente(id, nombre) {
         if (!confirm(`¿Eliminar al paciente "${nombre}" vía DELETE?`)) return;
-        const res = await apiFetch(`/api/pacientes/${id}/`, { method: 'DELETE' });
+        const res = await apiFetch(`/api/pacientes/${id}/`, { method: 'DELETE' },
+            { mensajeExito: `Paciente "${nombre}" eliminado` });
         if (res.ok) cargarPacientes();
     }
 
@@ -557,7 +788,8 @@
         };
         const url = id ? `/api/pacientes/${id}/` : '/api/pacientes/';
         const method = id ? 'PUT' : 'POST';
-        const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+        const res = await apiFetch(url, { method, body: JSON.stringify(payload) },
+            { mensajeExito: id ? `Paciente #${id} actualizado` : 'Paciente creado' });
         if (res.ok) {
             resetPacienteForm();
             cargarPacientes();
@@ -565,7 +797,7 @@
     });
 
     document.getElementById('pac-reset-btn').addEventListener('click', resetPacienteForm);
-    document.getElementById('btn-cargar-pacientes').addEventListener('click', cargarPacientes);
+    document.getElementById('btn-cargar-pacientes').addEventListener('click', () => cargarPacientes('Listado de pacientes actualizado'));
 
     // Carga inicial
     updateJwtBadge();
