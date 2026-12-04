@@ -225,10 +225,12 @@ from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from .serializers import PacienteSerializer
+from apps.core.permissions import PermisoPacientes
 
 
 @api_view(['GET', 'POST'])
 # @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+# @permission_classes([IsAuthenticated, PermisoPacientes])  # Opción 2: token JWT + permisos del grupo (usar solo una de las dos)
 def lista_pacientes_api(request):
     """
     GET  /api/pacientes/ -> Lista todos los pacientes en formato JSON.
@@ -249,6 +251,7 @@ def lista_pacientes_api(request):
 
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
 # @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+# @permission_classes([IsAuthenticated, PermisoPacientes])  # Opción 2: token JWT + permisos del grupo (usar solo una de las dos)
 def detalle_paciente_api(request, pk):
     """
     GET    /api/pacientes/<pk>/ -> Detalle de un paciente en JSON.

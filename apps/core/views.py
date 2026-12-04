@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from .models import EspecialidadOdontologica, TratamientoOdontologico
 from .forms import TratamientoOdontologicoForm
 from .serializers import TratamientoOdontologicoSerializer
+from .permissions import PermisoTratamientos
 from apps.disponibilidad.models import BloqueDisponibilidad
 from apps.citas.models import Cita
 
@@ -394,6 +395,7 @@ def contacto(request):
 
 @api_view(['GET', 'POST'])
 # @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+# @permission_classes([IsAuthenticated, PermisoTratamientos])  # Opción 2: token JWT + permisos del grupo (usar solo una de las dos)
 def lista_tratamientos_api(request):
     """
     GET  /api/tratamientos/ -> Lista todos los tratamientos en formato JSON.
@@ -414,6 +416,7 @@ def lista_tratamientos_api(request):
 
 @api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
 # @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+# @permission_classes([IsAuthenticated, PermisoTratamientos])  # Opción 2: token JWT + permisos del grupo (usar solo una de las dos)
 def detalle_tratamiento_api(request, pk):
     """
     GET    /api/tratamientos/<pk>/ -> Detalle de un tratamiento en JSON.
