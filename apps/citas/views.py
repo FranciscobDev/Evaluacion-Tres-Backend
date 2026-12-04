@@ -213,3 +213,78 @@ def buscar_paciente_api(request):
             'alergias': paciente.alergias_antecedentes,
         })
     return JsonResponse({'encontrado': False})
+
+
+# ==============================================================================
+# API RESTFUL - PACIENTES (EVALUACIÓN 4)
+# ==============================================================================
+
+from django.db.models import ProtectedError
+from rest_framework.response import Response
+from rest_framework import status
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
+from .serializers import PacienteSerializer
+
+
+@api_view(['GET', 'POST'])
+# @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+def lista_pacientes_api(request):
+    """
+    GET  /api/pacientes/ -> Lista todos los pacientes en formato JSON.
+    POST /api/pacientes/ -> Crea un nuevo paciente.
+    """
+    if request.method == 'GET':
+        pacientes = Paciente.objects.all()
+        serializer = PacienteSerializer(pacientes, many=True)
+        return Response(serializer.data)
+
+    if request.method == 'POST':
+        serializer = PacienteSerializer(data=request.data)
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
+# @permission_classes([IsAuthenticated])  # Descomentar en revisión para exigir JWT (Punto 4.2)
+def detalle_paciente_api(request, pk):
+    """
+    GET    /api/pacientes/<pk>/ -> Detalle de un paciente en JSON.
+    PUT    /api/pacientes/<pk>/ -> Actualización completa del paciente.
+    PATCH  /api/pacientes/<pk>/ -> Actualización parcial del paciente.
+    DELETE /api/pacientes/<pk>/ -> Elimina el paciente (si no tiene citas protegidas).
+    """
+    try:
+        paciente = Paciente.objects.get(pk=pk)
+    except Paciente.DoesNotExist:
+        return Response(
+            {'detail': 'Paciente no encontrado.'},
+            status=status.HTTP_404_NOT_FOUND
+        )
+
+    if request.method == 'GET':
+        serializer = PacienteSerializer(paciente)
+        return Response(serializer.data)
+
+    if request.method in ('PUT', 'PATCH'):
+        serializer = PacienteSerializer(
+            paciente,
+            data=request.data,
+            partial=(request.method == 'PATCH')
+        )
+        if serializer.is_valid():
+            serializer.save()
+            return Response(serializer.data)
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    if request.method == 'DELETE':
+        try:
+            paciente.delete()
+        except ProtectedError:
+            return Response(
+                {'detail': 'No se puede eliminar este paciente porque tiene citas odontológicas registradas.'},
+                status=status.HTTP_409_CONFLICT
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)

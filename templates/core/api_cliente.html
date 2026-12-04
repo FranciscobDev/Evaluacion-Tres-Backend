@@ -1,0 +1,570 @@
+{% extends 'base.html' %}
+
+{% block title %}Cliente Front End API REST | CheckDent{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+    <div>
+        <h2 class="fw-bold text-dark mb-1">
+            <i class="bi bi-braces-asterisk text-primary me-2"></i>Cliente Front End — API REST CheckDent
+        </h2>
+        <p class="text-secondary small mb-0">
+            Consumo en vivo de los endpoints JSON (<code>GET</code>, <code>POST</code>, <code>PUT</code>, <code>DELETE</code>) con soporte opcional de autenticación JWT.
+        </p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="/api/tratamientos/" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-box-arrow-up-right me-1"></i>DRF Tratamientos
+        </a>
+        <a href="/api/pacientes/" target="_blank" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-box-arrow-up-right me-1"></i>DRF Pacientes
+        </a>
+    </div>
+</div>
+
+<!-- Panel de Token JWT -->
+<div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-3 p-md-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
+            <h6 class="fw-bold mb-0 text-dark">
+                <i class="bi bi-key-fill text-warning me-2"></i>Autenticación JWT (<code>POST /api/token/</code>)
+            </h6>
+            <span id="jwt-status-badge" class="badge bg-secondary rounded-pill px-3 py-2">
+                Sin token Bearer activo
+            </span>
+        </div>
+        <form id="jwt-login-form" class="row g-2 align-items-end">
+            <div class="col-md-4">
+                <label for="jwt-username" class="form-label small fw-semibold mb-1">Usuario</label>
+                <input type="text" id="jwt-username" class="form-control form-control-sm" placeholder="Ej: admin o operador.api" required>
+            </div>
+            <div class="col-md-4">
+                <label for="jwt-password" class="form-label small fw-semibold mb-1">Contraseña</label>
+                <input type="password" id="jwt-password" class="form-control form-control-sm" placeholder="Contraseña" required>
+            </div>
+            <div class="col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-dark btn-sm flex-grow-1">
+                    <i class="bi bi-shield-check me-1"></i>Obtener Token
+                </button>
+                <button type="button" id="jwt-clear-btn" class="btn btn-outline-danger btn-sm">
+                    <i class="bi bi-x-circle me-1"></i>Limpiar
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Pestañas de Entidades -->
+<ul class="nav nav-tabs mb-3" id="apiTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-semibold" id="tab-tratamientos" data-bs-toggle="tab" data-bs-target="#panel-tratamientos" type="button" role="tab">
+            <i class="bi bi-heart-pulse me-1"></i>Tratamientos (<code>/api/tratamientos/</code>)
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold" id="tab-pacientes" data-bs-toggle="tab" data-bs-target="#panel-pacientes" type="button" role="tab">
+            <i class="bi bi-people me-1"></i>Pacientes (<code>/api/pacientes/</code>)
+        </button>
+    </li>
+</ul>
+
+<div class="tab-content" id="apiTabsContent">
+    <!-- ================= TAB TRATAMIENTOS ================= -->
+    <div class="tab-pane fade show active" id="panel-tratamientos" role="tabpanel">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 id="trat-form-title" class="fw-bold mb-0">Crear Tratamiento (POST)</h5>
+                            <button type="button" id="trat-reset-btn" class="btn btn-link btn-sm text-decoration-none p-0 d-none">
+                                Cancelar edición
+                            </button>
+                        </div>
+                        <form id="tratamiento-form" class="row g-2">
+                            <input type="hidden" id="trat-id">
+                            <div class="col-md-5">
+                                <label for="trat-codigo" class="form-label small fw-semibold mb-1">Código *</label>
+                                <input type="text" id="trat-codigo" class="form-control form-control-sm" placeholder="TRT-API-001" required>
+                            </div>
+                            <div class="col-md-7">
+                                <label for="trat-especialidad" class="form-label small fw-semibold mb-1">Especialidad *</label>
+                                <select id="trat-especialidad" class="form-select form-select-sm" required>
+                                    {% for esp in especialidades %}
+                                    <option value="{{ esp.id }}">{{ esp.nombre }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label for="trat-nombre" class="form-label small fw-semibold mb-1">Nombre *</label>
+                                <input type="text" id="trat-nombre" class="form-control form-control-sm" placeholder="Ej: Evaluación Dental API" required>
+                            </div>
+                            <div class="col-12">
+                                <label for="trat-descripcion" class="form-label small fw-semibold mb-1">Descripción *</label>
+                                <textarea id="trat-descripcion" class="form-control form-control-sm" rows="2" placeholder="Descripción clínica del procedimiento" required></textarea>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="trat-arancel" class="form-label small fw-semibold mb-1">Arancel ($) *</label>
+                                <input type="number" id="trat-arancel" class="form-control form-control-sm" min="0" value="35000" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="trat-duracion" class="form-label small fw-semibold mb-1">Minutos *</label>
+                                <input type="number" id="trat-duracion" class="form-control form-control-sm" min="15" value="45" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label for="trat-cupos" class="form-label small fw-semibold mb-1">Cupos *</label>
+                                <input type="number" id="trat-cupos" class="form-control form-control-sm" min="0" value="5" required>
+                            </div>
+                            <div class="col-12">
+                                <label for="trat-estado" class="form-label small fw-semibold mb-1">Estado</label>
+                                <select id="trat-estado" class="form-select form-select-sm">
+                                    <option value="disponible">Disponible</option>
+                                    <option value="en_curso">En Curso / Alta Demanda</option>
+                                    <option value="suspendido">Suspendido Temporalmente</option>
+                                </select>
+                            </div>
+                            <div class="col-12 mt-3">
+                                <button type="submit" id="trat-submit-btn" class="btn btn-primary btn-sm w-100 fw-semibold">
+                                    <i class="bi bi-send me-1"></i>Guardar vía POST
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="fw-bold mb-0">Listado de Tratamientos (GET)</h5>
+                            <button type="button" id="btn-cargar-tratamientos" class="btn btn-outline-primary btn-sm">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Refrescar GET
+                            </button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover table-sm align-middle small">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>Código</th>
+                                        <th>Tratamiento</th>
+                                        <th>Arancel</th>
+                                        <th class="text-end">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-tratamientos-body">
+                                    <tr><td colspan="5" class="text-center text-muted py-3">Cargando datos...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= TAB PACIENTES ================= -->
+    <div class="tab-pane fade" id="panel-pacientes" role="tabpanel">
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 id="pac-form-title" class="fw-bold mb-0">Crear Paciente (POST)</h5>
+                            <button type="button" id="pac-reset-btn" class="btn btn-link btn-sm text-decoration-none p-0 d-none">
+                                Cancelar edición
+                            </button>
+                        </div>
+                        <form id="paciente-form" class="row g-2">
+                            <input type="hidden" id="pac-id">
+                            <div class="col-md-5">
+                                <label for="pac-rut" class="form-label small fw-semibold mb-1">RUT *</label>
+                                <input type="text" id="pac-rut" class="form-control form-control-sm" placeholder="19.555.444-3" required>
+                            </div>
+                            <div class="col-md-7">
+                                <label for="pac-prevision" class="form-label small fw-semibold mb-1">Previsión</label>
+                                <select id="pac-prevision" class="form-select form-select-sm">
+                                    <option value="particular">Particular</option>
+                                    <option value="fonasa">Fonasa</option>
+                                    <option value="isapre">Isapre</option>
+                                    <option value="convenio">Convenio Empresa</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="pac-nombres" class="form-label small fw-semibold mb-1">Nombres *</label>
+                                <input type="text" id="pac-nombres" class="form-control form-control-sm" placeholder="Ej: Sofía" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="pac-apellidos" class="form-label small fw-semibold mb-1">Apellidos *</label>
+                                <input type="text" id="pac-apellidos" class="form-control form-control-sm" placeholder="Ej: Rojas Morales" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="pac-telefono" class="form-label small fw-semibold mb-1">Teléfono *</label>
+                                <input type="text" id="pac-telefono" class="form-control form-control-sm" placeholder="+56 9 1234 5678" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label for="pac-email" class="form-label small fw-semibold mb-1">Correo</label>
+                                <input type="email" id="pac-email" class="form-control form-control-sm" placeholder="sofia@email.com">
+                            </div>
+                            <div class="col-12 mt-3">
+                                <button type="submit" id="pac-submit-btn" class="btn btn-primary btn-sm w-100 fw-semibold">
+                                    <i class="bi bi-send me-1"></i>Guardar vía POST
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm rounded-4 h-100">
+                    <div class="card-body p-4">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h5 class="fw-bold mb-0">Listado de Pacientes (GET)</h5>
+                            <button type="button" id="btn-cargar-pacientes" class="btn btn-outline-primary btn-sm">
+                                <i class="bi bi-arrow-clockwise me-1"></i>Refrescar GET
+                            </button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-hover table-sm align-middle small">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>ID</th>
+                                        <th>RUT</th>
+                                        <th>Paciente</th>
+                                        <th>Previsión</th>
+                                        <th class="text-end">Acciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabla-pacientes-body">
+                                    <tr><td colspan="5" class="text-center text-muted py-3">Cargando datos...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Consola de Respuesta HTTP / JSON -->
+<div class="card border-0 shadow-sm rounded-4 mt-4 bg-dark text-light">
+    <div class="card-body p-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="small fw-semibold text-info">
+                <i class="bi bi-terminal me-1"></i>Última respuesta de la API
+            </span>
+            <span id="api-log-status" class="badge bg-secondary">Esperando petición...</span>
+        </div>
+        <pre id="api-log-body" class="small mb-0 text-light" style="max-height: 220px; overflow: auto;">{}</pre>
+    </div>
+</div>
+
+<script>
+(() => {
+    let accessToken = localStorage.getItem('checkdent_jwt_access') || '';
+    let tratamientosCache = [];
+    let pacientesCache = [];
+
+    const jwtBadge = document.getElementById('jwt-status-badge');
+    const logStatus = document.getElementById('api-log-status');
+    const logBody = document.getElementById('api-log-body');
+
+    function getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(';').shift();
+        return '';
+    }
+
+    function updateJwtBadge() {
+        if (accessToken) {
+            jwtBadge.className = 'badge bg-success rounded-pill px-3 py-2';
+            jwtBadge.textContent = 'Token Bearer JWT activo';
+        } else {
+            jwtBadge.className = 'badge bg-secondary rounded-pill px-3 py-2';
+            jwtBadge.textContent = 'Sin token Bearer activo';
+        }
+    }
+
+    function showLog(method, url, statusCode, payload) {
+        logStatus.textContent = `${method} ${url} -> HTTP ${statusCode}`;
+        logStatus.className = statusCode >= 200 && statusCode < 300
+            ? 'badge bg-success'
+            : 'badge bg-danger';
+        logBody.textContent = typeof payload === 'string'
+            ? payload
+            : JSON.stringify(payload, null, 2);
+    }
+
+    async function apiFetch(url, options = {}) {
+        const headers = {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken'),
+            ...(options.headers || {}),
+        };
+        if (accessToken) {
+            headers['Authorization'] = `Bearer ${accessToken}`;
+        }
+        const method = options.method || 'GET';
+        const response = await fetch(url, { ...options, headers });
+        let data = null;
+        const text = await response.text();
+        try {
+            data = text ? JSON.parse(text) : { detail: 'Sin contenido (204 No Content)' };
+        } catch {
+            data = text;
+        }
+        showLog(method, url, response.status, data);
+        return { ok: response.ok, status: response.status, data };
+    }
+
+    // ================= JWT LOGIN =================
+    document.getElementById('jwt-login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('jwt-username').value.trim();
+        const password = document.getElementById('jwt-password').value;
+        const res = await apiFetch('/api/token/', {
+            method: 'POST',
+            body: JSON.stringify({ username, password }),
+        });
+        if (res.ok && res.data && res.data.access) {
+            accessToken = res.data.access;
+            localStorage.setItem('checkdent_jwt_access', accessToken);
+            updateJwtBadge();
+            cargarTratamientos();
+            cargarPacientes();
+        }
+    });
+
+    document.getElementById('jwt-clear-btn').addEventListener('click', () => {
+        accessToken = '';
+        localStorage.removeItem('checkdent_jwt_access');
+        updateJwtBadge();
+        showLog('LOCAL', 'JWT', 200, { detail: 'Token Bearer eliminado del navegador.' });
+    });
+
+    // ================= TRATAMIENTOS =================
+    function renderTratamientos(lista) {
+        const tbody = document.getElementById('tabla-tratamientos-body');
+        tbody.replaceChildren();
+        if (!Array.isArray(lista) || lista.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5;
+            td.className = 'text-center text-muted py-3';
+            td.textContent = 'Sin registros disponibles o acceso no autorizado.';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+
+        lista.forEach((t) => {
+            const tr = document.createElement('tr');
+            const tdId = document.createElement('td');
+            tdId.textContent = t.id;
+            const tdCod = document.createElement('td');
+            const code = document.createElement('code');
+            code.textContent = t.codigo;
+            tdCod.appendChild(code);
+            const tdNom = document.createElement('td');
+            tdNom.textContent = t.nombre;
+            const tdAran = document.createElement('td');
+            tdAran.textContent = `$${Number(t.arancel).toLocaleString('es-CL')}`;
+
+            const tdAcc = document.createElement('td');
+            tdAcc.className = 'text-end text-nowrap';
+
+            const btnEdit = document.createElement('button');
+            btnEdit.type = 'button';
+            btnEdit.className = 'btn btn-outline-warning btn-sm py-0 px-2 me-1';
+            btnEdit.textContent = 'PUT';
+            btnEdit.addEventListener('click', () => editarTratamiento(t));
+
+            const btnDel = document.createElement('button');
+            btnDel.type = 'button';
+            btnDel.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+            btnDel.textContent = 'DELETE';
+            btnDel.addEventListener('click', () => eliminarTratamiento(t.id, t.nombre));
+
+            tdAcc.append(btnEdit, btnDel);
+            tr.append(tdId, tdCod, tdNom, tdAran, tdAcc);
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function cargarTratamientos() {
+        const res = await apiFetch('/api/tratamientos/');
+        tratamientosCache = res.ok && Array.isArray(res.data) ? res.data : [];
+        renderTratamientos(tratamientosCache);
+    }
+
+    function resetTratamientoForm() {
+        document.getElementById('tratamiento-form').reset();
+        document.getElementById('trat-id').value = '';
+        document.getElementById('trat-form-title').textContent = 'Crear Tratamiento (POST)';
+        document.getElementById('trat-submit-btn').textContent = 'Guardar vía POST';
+        document.getElementById('trat-reset-btn').classList.add('d-none');
+    }
+
+    function editarTratamiento(t) {
+        document.getElementById('trat-id').value = t.id;
+        document.getElementById('trat-codigo').value = t.codigo;
+        document.getElementById('trat-especialidad').value = t.especialidad;
+        document.getElementById('trat-nombre').value = t.nombre;
+        document.getElementById('trat-descripcion').value = t.descripcion;
+        document.getElementById('trat-arancel').value = t.arancel;
+        document.getElementById('trat-duracion').value = t.duracion_minutos;
+        document.getElementById('trat-cupos').value = t.cupos_diarios;
+        document.getElementById('trat-estado').value = t.estado;
+        document.getElementById('trat-form-title').textContent = `Editar Tratamiento #${t.id} (PUT)`;
+        document.getElementById('trat-submit-btn').textContent = 'Actualizar vía PUT';
+        document.getElementById('trat-reset-btn').classList.remove('d-none');
+    }
+
+    async function eliminarTratamiento(id, nombre) {
+        if (!confirm(`¿Eliminar el tratamiento "${nombre}" vía DELETE?`)) return;
+        const res = await apiFetch(`/api/tratamientos/${id}/`, { method: 'DELETE' });
+        if (res.ok) cargarTratamientos();
+    }
+
+    document.getElementById('tratamiento-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('trat-id').value;
+        const payload = {
+            codigo: document.getElementById('trat-codigo').value.trim(),
+            especialidad: Number(document.getElementById('trat-especialidad').value),
+            nombre: document.getElementById('trat-nombre').value.trim(),
+            descripcion: document.getElementById('trat-descripcion').value.trim(),
+            arancel: Number(document.getElementById('trat-arancel').value),
+            duracion_minutos: Number(document.getElementById('trat-duracion').value),
+            cupos_diarios: Number(document.getElementById('trat-cupos').value),
+            estado: document.getElementById('trat-estado').value,
+            vigente: true,
+        };
+        const url = id ? `/api/tratamientos/${id}/` : '/api/tratamientos/';
+        const method = id ? 'PUT' : 'POST';
+        const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+        if (res.ok) {
+            resetTratamientoForm();
+            cargarTratamientos();
+        }
+    });
+
+    document.getElementById('trat-reset-btn').addEventListener('click', resetTratamientoForm);
+    document.getElementById('btn-cargar-tratamientos').addEventListener('click', cargarTratamientos);
+
+    // ================= PACIENTES =================
+    function renderPacientes(lista) {
+        const tbody = document.getElementById('tabla-pacientes-body');
+        tbody.replaceChildren();
+        if (!Array.isArray(lista) || lista.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5;
+            td.className = 'text-center text-muted py-3';
+            td.textContent = 'Sin registros disponibles o acceso no autorizado.';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+
+        lista.forEach((p) => {
+            const tr = document.createElement('tr');
+            const tdId = document.createElement('td');
+            tdId.textContent = p.id;
+            const tdRut = document.createElement('td');
+            const code = document.createElement('code');
+            code.textContent = p.rut;
+            tdRut.appendChild(code);
+            const tdNom = document.createElement('td');
+            tdNom.textContent = `${p.nombres} ${p.apellidos}`;
+            const tdPrev = document.createElement('td');
+            tdPrev.textContent = p.prevision;
+
+            const tdAcc = document.createElement('td');
+            tdAcc.className = 'text-end text-nowrap';
+
+            const btnEdit = document.createElement('button');
+            btnEdit.type = 'button';
+            btnEdit.className = 'btn btn-outline-warning btn-sm py-0 px-2 me-1';
+            btnEdit.textContent = 'PUT';
+            btnEdit.addEventListener('click', () => editarPaciente(p));
+
+            const btnDel = document.createElement('button');
+            btnDel.type = 'button';
+            btnDel.className = 'btn btn-outline-danger btn-sm py-0 px-2';
+            btnDel.textContent = 'DELETE';
+            btnDel.addEventListener('click', () => eliminarPaciente(p.id, `${p.nombres} ${p.apellidos}`));
+
+            tdAcc.append(btnEdit, btnDel);
+            tr.append(tdId, tdRut, tdNom, tdPrev, tdAcc);
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function cargarPacientes() {
+        const res = await apiFetch('/api/pacientes/');
+        pacientesCache = res.ok && Array.isArray(res.data) ? res.data : [];
+        renderPacientes(pacientesCache);
+    }
+
+    function resetPacienteForm() {
+        document.getElementById('paciente-form').reset();
+        document.getElementById('pac-id').value = '';
+        document.getElementById('pac-form-title').textContent = 'Crear Paciente (POST)';
+        document.getElementById('pac-submit-btn').textContent = 'Guardar vía POST';
+        document.getElementById('pac-reset-btn').classList.add('d-none');
+    }
+
+    function editarPaciente(p) {
+        document.getElementById('pac-id').value = p.id;
+        document.getElementById('pac-rut').value = p.rut;
+        document.getElementById('pac-nombres').value = p.nombres;
+        document.getElementById('pac-apellidos').value = p.apellidos;
+        document.getElementById('pac-telefono').value = p.telefono;
+        document.getElementById('pac-email').value = p.email || '';
+        document.getElementById('pac-prevision').value = p.prevision;
+        document.getElementById('pac-form-title').textContent = `Editar Paciente #${p.id} (PUT)`;
+        document.getElementById('pac-submit-btn').textContent = 'Actualizar vía PUT';
+        document.getElementById('pac-reset-btn').classList.remove('d-none');
+    }
+
+    async function eliminarPaciente(id, nombre) {
+        if (!confirm(`¿Eliminar al paciente "${nombre}" vía DELETE?`)) return;
+        const res = await apiFetch(`/api/pacientes/${id}/`, { method: 'DELETE' });
+        if (res.ok) cargarPacientes();
+    }
+
+    document.getElementById('paciente-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const id = document.getElementById('pac-id').value;
+        const payload = {
+            rut: document.getElementById('pac-rut').value.trim(),
+            nombres: document.getElementById('pac-nombres').value.trim(),
+            apellidos: document.getElementById('pac-apellidos').value.trim(),
+            telefono: document.getElementById('pac-telefono').value.trim(),
+            email: document.getElementById('pac-email').value.trim() || null,
+            prevision: document.getElementById('pac-prevision').value,
+        };
+        const url = id ? `/api/pacientes/${id}/` : '/api/pacientes/';
+        const method = id ? 'PUT' : 'POST';
+        const res = await apiFetch(url, { method, body: JSON.stringify(payload) });
+        if (res.ok) {
+            resetPacienteForm();
+            cargarPacientes();
+        }
+    });
+
+    document.getElementById('pac-reset-btn').addEventListener('click', resetPacienteForm);
+    document.getElementById('btn-cargar-pacientes').addEventListener('click', cargarPacientes);
+
+    // Carga inicial
+    updateJwtBadge();
+    cargarTratamientos();
+    cargarPacientes();
+})();
+</script>
+{% endblock %}
