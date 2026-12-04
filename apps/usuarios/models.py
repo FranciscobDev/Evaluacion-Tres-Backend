@@ -5,7 +5,11 @@ from django.dispatch import receiver
 
 
 class Perfil(models.Model):
-    
+    """
+    Extensión del modelo de usuario estándar de Django para gestionar
+    roles del personal clínico (Odontólogos, Recepcionistas y Administradores).
+    Los pacientes NO tienen cuenta de usuario; son gestionados por recepción.
+    """
     ROL_CHOICES = [
         ('dentista', 'Dentista / Odontólogo'),
         ('recepcionista', 'Recepcionista'),
