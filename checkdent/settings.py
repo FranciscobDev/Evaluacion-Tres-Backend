@@ -6,6 +6,7 @@ Configurado con python-dotenv, soporte multimedia y Context Processor de sesión
 import os
 from datetime import timedelta
 from pathlib import Path
+import dj_database_url
 from dotenv import load_dotenv
 from django.contrib.messages import constants as messages
 
@@ -81,13 +82,48 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'checkdent.wsgi.application'
 
-# 4. Base de Datos (SQLite para desarrollo)
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+# 4. Base de Datos (Supabase PostgreSQL vía .env, con respaldo automático a SQLite)
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+DB_HOST = os.getenv('DB_HOST', '').strip()
+
+if DATABASE_URL:
+    _is_tx_pooler = ':6543/' in DATABASE_URL
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=0 if _is_tx_pooler else 60,
+            conn_health_checks=True,
+            ssl_require=True,
+        )
     }
-}
+    if _is_tx_pooler:
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+elif DB_HOST:
+    _db_port = os.getenv('DB_PORT', '5432').strip()
+    _is_tx_pooler = _db_port == '6543'
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.getenv('DB_NAME', 'postgres').strip(),
+            'USER': os.getenv('DB_USER', 'postgres').strip(),
+            'PASSWORD': os.getenv('DB_PASSWORD', '').strip(),
+            'HOST': DB_HOST,
+            'PORT': _db_port,
+            'CONN_MAX_AGE': 0 if _is_tx_pooler else 60,
+            'CONN_HEALTH_CHECKS': True,
+            'DISABLE_SERVER_SIDE_CURSORS': _is_tx_pooler,
+            'OPTIONS': {
+                'sslmode': os.getenv('DB_SSLMODE', 'require').strip(),
+            },
+        }
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 # 5. Validadores de Contraseña
 AUTH_PASSWORD_VALIDATORS = [
